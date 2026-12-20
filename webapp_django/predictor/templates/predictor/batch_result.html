@@ -1,0 +1,208 @@
+{% extends "predictor/base.html" %}
+{% block title %}Dataset results{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ filename }}</h1>
+  <p>
+    {{ result.rows }} rows classified with {{ result.model }}.
+    {% if evaluation %}
+      The file included a <code>Label</code> column, so the predictions were scored against it.
+    {% elif result.label_unusable %}
+      A <code>Label</code> column was present but none of its values matched the 15 known class
+      names, so there was nothing to score against. Found:
+      {% for v in result.label_unusable %}<code>{{ v }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}.
+    {% else %}
+      No <code>Label</code> column was present, so these are predictions only — add one to get accuracy and F1.
+    {% endif %}
+  </p>
+  <a class="btn btn-ghost btn-sm" href="{% url 'batch' %}" style="margin-top: 1rem;">Score another file</a>
+</div>
+
+<div style="display: grid; gap: 1.25rem; padding-bottom: 3rem;">
+
+  <div class="tiles">
+    <div class="tile">
+      <div class="k">Rows</div>
+      <div class="v">{{ result.rows }}</div>
+    </div>
+    <div class="tile accent-critical">
+      <div class="k">Attacks detected</div>
+      <div class="v">{{ result.attack_count }}</div>
+      <div class="s">{{ result.attack_share_pct|floatformat:1 }}% of traffic</div>
+    </div>
+    <div class="tile accent-good">
+      <div class="k">Benign</div>
+      <div class="v">{{ result.benign_count }}</div>
+    </div>
+    {% if evaluation %}
+      <div class="tile">
+        <div class="k">Accuracy</div>
+        <div class="v">{{ evaluation.accuracy|floatformat:4 }}</div>
+        <div class="s">{{ evaluation.correct }} correct</div>
+      </div>
+      <div class="tile">
+        <div class="k">Macro F1</div>
+        <div class="v">{{ evaluation.macro_f1|floatformat:4 }}</div>
+        <div class="s">all classes weighted equally</div>
+      </div>
+      <div class="tile">
+        <div class="k">Weighted F1</div>
+        <div class="v">{{ evaluation.weighted_f1|floatformat:4 }}</div>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if result.mapping.aliased or result.mapping.label_renamed_from %}
+    <div class="card">
+      <div class="card-head">
+        <h2>Column mapping</h2>
+        <p>{{ result.mapping.matched }} of {{ result.mapping.total_required }} features matched</p>
+      </div>
+      <div class="card-body">
+        <p style="font-size: .85rem; color: var(--ink-2); margin-bottom: .9rem;">
+          This file did not use our column names exactly, so its columns were mapped onto the
+          features the models were trained on.
+        </p>
+
+        {% if result.mapping.aliased %}
+          <div class="field-label" style="margin-bottom: .5rem;">Renamed</div>
+          <div class="table-scroll" style="margin-bottom: 1.1rem;">
+            <table>
+              <thead><tr><th>Column in your file</th><th>Mapped to</th></tr></thead>
+              <tbody>
+                {% for original, canonical in result.mapping.aliased %}
+                  <tr><td>{{ original }}</td><td>{{ canonical }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+
+        {% if result.mapping.label_renamed_from %}
+          <div class="notice is-info" style="margin-bottom: 1.1rem;">
+            <span>Ground truth was read from <code>{{ result.mapping.label_renamed_from }}</code>.</span>
+          </div>
+        {% endif %}
+
+      </div>
+    </div>
+  {% endif %}
+
+  {% if result.bad_rows %}
+    <div class="notice is-info">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/>
+      </svg>
+      <span>{{ result.bad_rows }} row(s) had non-numeric or missing feature values. Those were filled with 0 before scoring.</span>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Threat composition</h2>
+      <p>every row, grouped by attack family</p>
+    </div>
+    <div class="card-body">
+      <div class="composition">
+        {% for fam in result.families %}
+          <span class="fam-{{ fam.key }}" style="flex: {{ fam.count }} 1 0;"
+                title="{{ fam.name }} — {{ fam.count }} rows ({{ fam.share_pct|floatformat:1 }}%)"></span>
+        {% endfor %}
+      </div>
+      <div class="legend">
+        {% for fam in result.families %}
+          <span class="legend-item fam-{{ fam.key }}">
+            <span class="swatch"></span>
+            {{ fam.name }} <b>{{ fam.count }}</b>
+            <span style="color: var(--ink-muted);">{{ fam.share_pct|floatformat:1 }}%</span>
+          </span>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Predicted class distribution</h2>
+      <p>share of the {{ result.rows }} rows · colour shows the attack family</p>
+    </div>
+    <div class="card-body">
+      <div class="bars">
+        {% for row in result.distribution %}
+          <div class="bar-row fam-{{ row.family }}">
+            <div class="bar-meta">
+              <span class="name"><span class="bar-dot"></span>{{ row.label }}</span>
+              <span class="value">{{ row.count }} · {{ row.share_pct|floatformat:1 }}%</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill by-family" style="width: {{ row.bar_width|floatformat:2 }}%;"></div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  {% if evaluation %}
+    <div class="card">
+      <div class="card-head">
+        <h2>Per-class performance</h2>
+        <p>ordered by how many rows of that class the file contained</p>
+      </div>
+      <div class="card-body">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Class</th>
+                <th class="num">Support</th>
+                <th class="num">Precision</th>
+                <th class="num">Recall</th>
+                <th class="num">F1</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in evaluation.per_class %}
+                <tr>
+                  <td>
+                    <span class="pill fam-{{ row.family }}" style="color: var(--fam);">
+                      <span class="dot"></span>{{ row.label }}
+                    </span>
+                  </td>
+                  <td class="num">{{ row.support }}</td>
+                  <td class="num">{{ row.precision|floatformat:3 }}</td>
+                  <td class="num">{{ row.recall|floatformat:3 }}</td>
+                  <td class="num">{{ row.f1|floatformat:3 }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Preview</h2>
+      <p>first {{ preview_rows|length }} rows</p>
+    </div>
+    <div class="card-body">
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>{% for c in preview_columns %}<th {% if forloop.counter0 > 1 %}class="num"{% endif %}>{{ c }}</th>{% endfor %}</tr>
+          </thead>
+          <tbody>
+            {% for row in preview_rows %}
+              <tr>{% for cell in row %}<td {% if not forloop.first %}class="num"{% endif %}>{{ cell }}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
