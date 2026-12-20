@@ -5,7 +5,7 @@ dataset. Four tuned classifiers, a study of how much training data actually
 helps, CTGAN augmentation for the rare attack classes, and a Django web app that
 classifies either a single network flow or an entire uploaded dataset.
 
-**Live app → <https://nids-ids2018.onrender.com>**
+**Live app → <https://network-intrusion-detection-system-fbhy.onrender.com/>**
 
 The models distinguish **15 traffic classes** (benign plus 14 attack types) from
 **30 flow features**. HistGradientBoosting is the default: it has the best macro
